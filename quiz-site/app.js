@@ -51,7 +51,7 @@ function home(){
   <button onclick="start(shuffle(byId(data.wrong)))" ${byId(data.wrong).length?'':'disabled'}>重練錯題</button>
   <button onclick="start(shuffle(byId(data.star)))" ${byId(data.star).length?'':'disabled'}>★ 複習星號題 (${byId(data.star).length})</button></div>
   <p class="mut">成績、錯題與星號只存在這台裝置的瀏覽器。快捷鍵：A–H 或 1–8 選答、← → 換題、F 標星號。</p>`;
-  $('#bk').onchange=e=>{useBank(e.target.value);home()};
+  $('#bk').onchange=e=>{useBank(e.target.value);view.chap='';view.key='';home()};
   const c=$('#cnt');if(c)c.onchange=()=>{cfg.count=Math.max(1,+c.value||1);save('cfg',cfg)};
 }
 function setCfg(k,v){cfg[k]=v;save('cfg',cfg);home()}
@@ -172,10 +172,12 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- 紀錄、錯題、總覽 ---------- */
+const bankBar=page=>bank?`<div class="card"><div class="row"><b>目前題庫</b><select onchange="switchBank(this.selectedIndex,'${page}')">${allBanks().map(b=>`<option ${b.name===bank.name?'selected':''}>${esc(b.name)}</option>`).join('')}</select><span class="mut">共 ${QS.length} 題</span></div></div>`:'';
+function switchBank(i,page){useBank(allBanks()[i].name);view.chap='';view.key='';({history:historyPage,wrong:wrongPage,all:overview})[page]()}
 function historyPage(){
   const h=data.history,last=h.slice(-15),n=h.length;
   const pts=last.map((x,i)=>[30+i*(last.length>1?540/(last.length-1):0),110-x.score]);
-  app.innerHTML=`<div class="stats"><div class="card"><big>${n}</big>測驗次數</div><div class="card"><big>${h.reduce((a,x)=>a+x.total,0)}</big>累積題數</div>
+  app.innerHTML=bankBar('history')+`<div class="stats"><div class="card"><big>${n}</big>測驗次數</div><div class="card"><big>${h.reduce((a,x)=>a+x.total,0)}</big>累積題數</div>
   <div class="card"><big>${n?Math.round(h.reduce((a,x)=>a+x.score,0)/n):'--'} / ${n?Math.max(...h.map(x=>x.score)):'--'}</big>平均／最高</div></div>
   <div class="card"><h2>最近 15 次分數</h2><p class="mut">累積作答時間 ${mmss(h.reduce((a,x)=>a+x.sec,0))}</p>
   <svg viewBox="0 0 600 130" width="100%">${[0,50,100].map(v=>`<line x1="30" x2="570" y1="${110-v}" y2="${110-v}" stroke="var(--line)"/><text x="0" y="${114-v}" font-size="11" fill="var(--mut)">${v}</text>`).join('')}
@@ -205,13 +207,13 @@ function wrongPage(){
   redraw=wrongPage;
   const w=data.wrong,order={n:(a,b)=>w[b.id].n-w[a.id].n,t:(a,b)=>w[b.id].t-w[a.id].t,c:()=>0};
   const list=byId(w).filter(q=>!view.chap||q.chap===view.chap).sort(order[view.sort]);
-  app.innerHTML=filters()+`<div class="row"><select onchange="view.sort=this.value;redraw()">${[['n','錯最多次'],['t','最近錯的'],['c','章節順序']].map(([v,l])=>`<option value="${v}" ${view.sort===v?'selected':''}>${l}</option>`).join('')}</select>
+  app.innerHTML=bankBar('wrong')+filters()+`<div class="row"><select onchange="view.sort=this.value;redraw()">${[['n','錯最多次'],['t','最近錯的'],['c','章節順序']].map(([v,l])=>`<option value="${v}" ${view.sort===v?'selected':''}>${l}</option>`).join('')}</select>
   <button class="pri" onclick="start(shuffle(byId(data.wrong).filter(q=>!view.chap||q.chap===view.chap)))" ${list.length?'':'disabled'}>複習錯題</button><button onclick="clearData('wrong')">清空錯題本</button></div>`
   +(list.map(q=>card(q,`・錯 ${w[q.id].n} 次`)).join('')||'<p class="mut">目前沒有錯題</p>');
 }
 function overview(){
   redraw=overview;
-  app.innerHTML=filters()+`<input id="kw" style="width:100%" placeholder="搜尋關鍵字" value="${esc(view.key)}"><div id="list"></div>`;
+  app.innerHTML=bankBar('all')+filters()+`<input id="kw" style="width:100%" placeholder="搜尋關鍵字" value="${esc(view.key)}"><div id="list"></div>`;
   const draw=()=>{const k=view.key.toLowerCase();const l=QS.filter(q=>(!view.chap||q.chap===view.chap)&&JSON.stringify([q.stem,q.options,q.tf,q.pairs]).replace(/data:image[^)]*/g,'').toLowerCase().includes(k));
     $('#list').innerHTML=`<p class="mut">${l.length} 題</p>`+l.map(q=>card(q)).join('')};
   $('#kw').oninput=e=>{view.key=e.target.value;draw()};draw();
