@@ -4,10 +4,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>互動刷題系統</title><link rel="stylesheet" href="style.css">
 </head>
-<body>
-<header><b>📚 互動刷題系統</b>
-<button onclick="go('home')">開始刷題</button><button onclick="go('history')">歷史紀錄</button><button onclick="go('wrong')">錯題本</button>
-<button onclick="go('all')">題庫總覽</button><button onclick="go('banks')">題庫管理</button><button onclick="theme(true)" aria-label="深淺色">🌙</button></header>
+<body class="dark">
+<header><div class="top">
+<button class="brand" onclick="go('home')" title="回到開始刷題"><span class="logo">📚</span><span><b>互動刷題系統</b><small id="sub"></small></span></button>
+<nav><button data-p="home" class="active" onclick="go('home')">開始刷題</button><button data-p="history" onclick="go('history')">歷史紀錄 <span id="hbadge" class="badge" hidden></span></button>
+<button data-p="wrong" onclick="go('wrong')">錯題本 <span id="badge" class="badge red" hidden></span></button>
+<button data-p="all" onclick="go('all')">題庫總覽</button><button data-p="banks" onclick="go('banks')">題庫管理</button></nav>
+<button class="themebtn" onclick="theme(true)" aria-label="深淺色">🌓</button>
+</div></header>
 <main id="app"></main>
 <script src="bank.js"></script><script src="parser.js"></script><script src="app.js"></script>
 </body></html>
