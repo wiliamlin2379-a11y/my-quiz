@@ -1,6 +1,6 @@
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt=s=>esc(s).replace(/`([^`]*)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\n/g,'<br>');
+const fmt=s=>esc(s).replace(/`([^`]*)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))+)\)/g,'<img src="$2" alt="$1" title="$1" onerror="this.replaceWith(\'【找不到圖片：\'+this.getAttribute(\'src\').slice(0,60)+\'】\')">').replace(/\n/g,'<br>');
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem('quiz:'+k))??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem('quiz:'+k,JSON.stringify(v));return true}catch(e){alert('瀏覽器無法儲存資料（空間不足或封鎖了儲存功能）');return false}};
 const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -183,7 +183,7 @@ function historyPage(){
   <div class="card">${[...h].reverse().map(x=>`<div class="sub">${new Date(x.t).toLocaleString('zh-TW')}　<b>${x.score} 分</b>（${x.ok}/${x.total}）${mmss(x.sec)}</div>`).join('')||'尚無紀錄'}</div>
   <div class="row"><button onclick="backup()">匯出備份</button><label>匯入備份 <input type="file" accept=".json" onchange="restore(this)"></label><button onclick="clearData('history')">清除紀錄</button></div>`;
 }
-function backup(){download(bank.name+'-備份.json',JSON.stringify(data))}
+function backup(){if(!bank)return;download(bank.name+'-備份.json',JSON.stringify(data))}
 async function restore(el){
   try{const d=JSON.parse(await el.files[0].text());if(!Array.isArray(d.history))throw 0;
     if(!confirm('匯入後會覆蓋目前題庫的紀錄，確定？'))return;
@@ -212,15 +212,15 @@ function wrongPage(){
 function overview(){
   redraw=overview;
   app.innerHTML=filters()+`<input id="kw" style="width:100%" placeholder="搜尋關鍵字" value="${esc(view.key)}"><div id="list"></div>`;
-  const draw=()=>{const k=view.key.toLowerCase();const l=QS.filter(q=>(!view.chap||q.chap===view.chap)&&JSON.stringify([q.stem,q.options,q.tf,q.pairs]).toLowerCase().includes(k));
+  const draw=()=>{const k=view.key.toLowerCase();const l=QS.filter(q=>(!view.chap||q.chap===view.chap)&&JSON.stringify([q.stem,q.options,q.tf,q.pairs]).replace(/data:image[^)]*/g,'').toLowerCase().includes(k));
     $('#list').innerHTML=`<p class="mut">${l.length} 題</p>`+l.map(q=>card(q)).join('')};
   $('#kw').oninput=e=>{view.key=e.target.value;draw()};draw();
 }
 
 /* ---------- 題庫管理 ---------- */
 function bankPage(){
-  app.innerHTML=`<div class="card"><h2>匯入題庫（.md 或 .txt）</h2><p class="mut">檔名會當作題庫名稱；同名會覆蓋。格式請看下載的範本。</p>
-  <div class="row"><input type="file" accept=".md,.txt" multiple onchange="importFiles(this)"></div>
+  app.innerHTML=`<div class="card"><h2>匯入題庫（.zip、.md 或 .txt）</h2><p class="mut">圖片題請把題庫和圖片壓成一個 .zip，或一起選取。題庫檔名會當作題庫名稱；同名會覆蓋。格式請看下載的範本。</p>
+  <div class="row"><input type="file" accept=".md,.txt,.zip,image/*" multiple onchange="importFiles(this)"></div>
   <p>或直接貼上內容：</p><input id="nm" placeholder="題庫名稱" style="width:100%"><textarea id="tx" placeholder="把題庫 Markdown 貼在這裡"></textarea>
   <div class="row"><button class="pri" onclick="addBank($('#nm').value.trim(),$('#tx').value)">匯入貼上的內容</button><button onclick="download('題庫範本.md',TEMPLATE)">下載題庫範本</button></div></div>
   <div class="card"><h2>我的題庫</h2>${allBanks().map((b,i)=>`<div class="sub row"><b>${esc(b.name)}</b><span class="mut">${parseBank(b.md).qs.length} 題・${custom.includes(b)?'存在此瀏覽器':'內建於 bank.js'}</span>
@@ -238,10 +238,60 @@ function addBank(name,md){
   custom=next;useBank(name);bankPage();
   alert(`「${name}」匯入 ${r.qs.length} 題`+(r.warn.length?`，另有 ${r.warn.length} 題略過（見頁面下方）`:''));
 }
-async function importFiles(el){for(const f of el.files)addBank(f.name.replace(/\.(md|txt)$/i,''),await f.text())}
+// 圖片縮小後轉成文字嵌進題庫，才能存在瀏覽器、也能一起匯出到 bank.js
+function toDataURL(f){return new Promise((ok,no)=>{
+  const url=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const k=Math.min(1,1000/im.width),c=document.createElement('canvas');
+    c.width=Math.round(im.width*k)||1000;c.height=Math.round(im.height*k)||600;
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(im,0,0,c.width,c.height);
+    URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.85))};
+  im.onerror=()=>no(f.name);im.src=url})}
+// 解開 zip（只支援一般的「儲存」與 Deflate 壓縮）
+async function unzip(file){
+  const buf=await file.arrayBuffer(),v=new DataView(buf);
+  let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw 0;
+  let p=v.getUint32(e+16,true);const out=[];
+  for(let n=v.getUint16(e+10,true);n>0;n--){
+    const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),off=v.getUint32(p+42,true);
+    const raw=new Uint8Array(buf,p+46,nl);let path;
+    try{path=new TextDecoder('utf-8',{fatal:true}).decode(raw)}catch(x){path=new TextDecoder('big5').decode(raw)}
+    p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+    const name=path.split('/').pop();
+    if(!name||name.startsWith('._')||path.startsWith('__MACOSX')||!/\.(md|txt|png|jpe?g|gif|webp|bmp|svg)$/i.test(name))continue;
+    let blob=new Blob([new Uint8Array(buf,off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true),size)]);
+    if(method===8)blob=await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    else if(method!==0)throw 0;
+    out.push(new File([blob],name,{type:/\.svg$/i.test(name)?'image/svg+xml':''}));
+  }
+  return out;
+}
+async function importFiles(el){
+  const files=[];
+  for(const f of el.files){
+    if(!/\.zip$/i.test(f.name)){files.push(f);continue}
+    try{files.push(...await unzip(f))}catch(x){alert('無法解開 '+f.name+'（請用一般、不加密的 zip）')}
+  }
+  el.value='';
+  const banks=files.filter(f=>/\.(md|txt)$/i.test(f.name)),imgs={};
+  if(!banks.length){alert('請把題庫檔（.md 或 .txt）和圖片一起選取');return}
+  for(const f of files.filter(f=>!banks.includes(f)))try{imgs[f.name.toLowerCase()]=await toDataURL(f)}catch(e){alert('讀不到圖片：'+f.name)}
+  for(const f of banks){
+    const md=(await f.text()).replace(/(!\[[^\]]*\]\()((?:[^()]|\([^()]*\))+)(\))/g,(m,a,path,z)=>{
+      let n=path.trim().split(/[\/\\]/).pop();try{n=decodeURIComponent(n)}catch(e){}
+      const d=imgs[n.toLowerCase()];return d?a+d+z:m});
+    addBank(f.name.replace(/\.(md|txt)$/i,''),md);
+  }
+}
 function removeBank(i){const b=allBanks()[i];if(!confirm(`刪除「${b.name}」？（作答紀錄會保留）`))return;custom=custom.filter(c=>c!==b);save('banks',custom);useBank(bank.name);bankPage()}
 function exportBankJs(){download('bank.js','window.QUIZ_BANKS = '+JSON.stringify(allBanks(),null,1)+';\n')}
 function download(name,text){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+// 點圖片放大
+document.addEventListener('click',e=>{
+  if(e.target.id==='zoom'){e.target.remove();return}
+  if(e.target.tagName!=='IMG'||e.target.closest('button'))return;
+  const z=document.createElement('div');z.id='zoom';z.style.backgroundImage=`url("${e.target.src}")`;document.body.append(z);
+});
 const TEMPLATE=`## 第一章：章節名稱
 
 **01.** 單選題題目？ \`[出處，可省略]\`
@@ -267,6 +317,12 @@ const TEMPLATE=`## 第一章：章節名稱
 
 **05.** 填充題題目？
 > **答案：正確答案**
+
+**06.** 看圖題：圖中是哪一種網路拓樸？
+![拓樸圖](q06.png)
+- (A) 星形
+- (B) 環狀
+> **答案：(A)**
 `;
 
 /* ---------- 啟動 ---------- */
